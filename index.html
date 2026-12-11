@@ -435,7 +435,7 @@
     // 3. Main App Component
     // -------------------------------------------------------------------------
     const App = () => {
-      const [entries, setEntries] = React.useState(useEntries);
+      const [entries, setEntries] = React.useState([]);
       useSaveEntries(entries);
 
       // Migration state
