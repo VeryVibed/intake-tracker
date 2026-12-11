@@ -1,1 +1,29 @@
-README
+# Drug Intake Timeline Tracker
+
+A web application for tracking and visualizing substance intake histories. Built with React, Tailwind CSS, and a substance database with color‑coded categories.
+
+## Features
+
+- Searchable database of common substances (psychedelics, stimulants, depressants, etc.)
+- Dosage and duration information per substance
+- Log intake entries with notes
+- Persistent storage using LocalStorage with versioned migration
+- Glassmorphism UI design
+- Responsive layout (mobile‑first)
+
+## Getting Started
+
+1. Open `index.html` in a modern browser (no build step required).
+2. The app uses CDN‑linked React, Tailwind, and Babel.
+3. Interact with the UI to select substances, enter dosage, and log entries.
+4. Data is saved to the browser's LocalStorage automatically.
+
+## Development
+
+- No local dependencies are needed; the page pulls React and Tailwind from CDNs.
+- To run a dev server, use `npm install && npx serve .` or similar.
+- Icons are provided by Lucide.
+
+## License
+
+MIT (or whatever license you choose).
