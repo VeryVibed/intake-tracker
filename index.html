@@ -1,0 +1,842 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Drug Intake Timeline Tracker</title>
+
+  <!-- Tailwind CSS CDN (JIT mode) -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- React 18 CDN -->
+  <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+
+  <!-- Babel for JSX transformation -->
+  <script src="https://cdn.jsdelivr.net/npm/@babel/react@7/browser.js"></script>
+
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+
+  <style>
+    /* Custom glassmorphism utilities */
+    .glass {
+      @apply backdrop-blur-xl bg-gray-900/60 border border-white/10;
+    }
+    .bg-dark {
+      @apply bg-gray-900;
+    }
+    .text-muted {
+      @apply text-gray-300;
+    }
+    /* Scrollbar styling */
+    ::-webkit-scrollbar {
+      width: 8px;
+    }
+    ::-webkit-scrollbar-thumb {
+      @apply bg-gray-700 rounded;
+    }
+  </style>
+</head>
+<body class="min-h-screen bg-gray-950 text-white">
+  <div id="root"></div>
+
+  <script type="text/babel">
+    // -------------------------------------------------------------------------
+    // 1. Substance Database (color‑coded categories)
+    // -------------------------------------------------------------------------
+    const CATEGORY_COLORS = {
+      Psychedelics: "indigo",
+      Stimulants: "yellow",
+      Depressants: "blue",
+      Entactogens: "pink",
+      Cannabinoids: "green",
+      Opioids: "red",
+      Dissociatives: "violet",
+      Deliriants: "orange",
+      Nootropics: "teal",
+    };
+
+    const substanceDB = [
+      {
+        id: "psilocybin",
+        name: "Psilocybin",
+        category: "Psychedelics",
+        color: CATEGORY_COLORS.Psychedelics,
+        commonNames: ["Magic Mushrooms", "Shrooms"],
+        effects: "Visual and auditory hallucinations, altered thinking, spiritual experiences.",
+        warnings: "Do not use if you have a personal or family history of psychosis. Avoid mixing with other drugs.",
+        routes: ["Oral"],
+        dosage: {
+          threshold: 0.1,
+          light: 0.5,
+          common: 1.0,
+          strong: 2.0,
+          heavy: 3.5,
+        },
+        duration: {
+          onset: { min: 20, max: 60, unit: "min" },
+          comeup: { min: 60, max: 120, unit: "min" },
+          peak: { min: 90, max: 180, unit: "min" },
+          offset: { min: 240, max: 360, unit: "min" },
+        },
+        dosageAffectsDuration: false,
+      },
+      {
+        id: "lsd",
+        name: "LSD",
+        category: "Psychedelics",
+        color: CATEGORY_COLORS.Psychedelics,
+        commonNames: ["Acid"],
+        effects: "Powerful hallucinogen, altered perception of time, euphoria.",
+        warnings: "Potential for severe anxiety or paranoia. Illegal in many jurisdictions.",
+        routes: ["Oral", "Sublingual"],
+        dosage: {
+          threshold: 20,
+          light: 50,
+          common: 100,
+          strong: 200,
+          heavy: 300,
+        },
+        duration: {
+          onset: { min: 20, max: 90, unit: "min" },
+          comeup: { min: 90, max: 120, unit: "min" },
+          peak: { min: 120, max: 180, unit: "min" },
+          offset: { min: 240, max: 480, unit: "min" },
+        },
+        dosageAffectsDuration: false,
+      },
+      {
+        id: "mdma",
+        name: "MDMA (Ecstasy)",
+        category: "Entactogens",
+        color: CATEGORY_COLORS.Entactogens,
+        commonNames: ["Molly", "XTC"],
+        effects: "Empathy, increased sociability, mild hallucinogen.",
+        warnings: "Risk of dehydration, hyperthermia. Only test kits can verify purity.",
+        routes: ["Oral"],
+        dosage: {
+          threshold: 50,
+          light: 75,
+          common: 100,
+          strong: 120,
+          heavy: 150,
+        },
+        duration: {
+          onset: { min: 30, max: 60, unit: "min" },
+          comeup: { min: 60, max: 90, unit: "min" },
+          peak: { min: 90, max: 150, unit: "min" },
+          offset: { min: 180, max: 300, unit: "min" },
+        },
+        dosageAffectsDuration: false,
+      },
+      {
+        id: "caffeine",
+        name: "Caffeine",
+        category: "Nootropics",
+        color: CATEGORY_COLORS.Nootropics,
+        commonNames: ["Coffee", "Tea"],
+        effects: "Alertness, focus, mild stimulant.",
+        warnings: "Excessive intake can cause jitteriness, anxiety, insomnia.",
+        routes: ["Oral"],
+        dosage: {
+          threshold: 20,
+          light: 50,
+          common: 100,
+          strong: 200,
+          heavy: 400,
+        },
+        duration: {
+          onset: { min: 10, max: 30, unit: "min" },
+          comeup: { min: 30, max: 60, unit: "min" },
+          peak: { min: 60, max: 120, unit: "min" },
+          offset: { min: 240, max: 480, unit: "min" },
+        },
+        dosageAffectsDuration: false,
+      },
+      {
+        id: "nicotine",
+        name: "Nicotine",
+        category: "Stimulants",
+        color: CATEGORY_COLORS.Stimulants,
+        commonNames: ["Cigarettes", "Vape"],
+        effects: "Stimulant, relaxation, increased heart rate.",
+        warnings: "Highly addictive. Avoid smoking; consider nicotine replacement.",
+        routes: ["Inhalation", "Oral"],
+        dosage: {
+          threshold: 1,
+          light: 2,
+          common: 4,
+          strong: 6,
+          heavy: 10,
+        },
+        duration: {
+          onset: { min: 1, max: 5, unit: "min" },
+          comeup: { min: 5, max: 10, unit: "min" },
+          peak: { min: 10, max: 30, unit: "min" },
+          offset: { min: 60, max: 120, unit: "min" },
+        },
+        dosageAffectsDuration: true,
+      },
+      {
+        id: "alcohol",
+        name: "Alcohol",
+        category: "Depressants",
+        color: CATEGORY_COLORS.Depressants,
+        commonNames: ["Beer", "Wine", "Spirits"],
+        effects: "Relaxation, lowered inhibition, sedation at high doses.",
+        warnings: "Impaired judgment, risk of addiction, liver damage.",
+        routes: ["Oral"],
+        dosage: {
+          threshold: 5,
+          light: 10,
+          common: 20,
+          strong: 40,
+          heavy: 60,
+        },
+        duration: {
+          onset: { min: 5, max: 15, unit: "min" },
+          comeup: { min: 15, max: 30, unit: "min" },
+          peak: { min: 30, max: 90, unit: "min" },
+          offset: { min: 180, max: 360, unit: "min" },
+        },
+        dosageAffectsDuration: true,
+      },
+      {
+        id: "thc",
+        name: "THC (Cannabis)",
+        category: "Cannabinoids",
+        color: CATEGORY_COLORS.Cannabinoids,
+        commonNames: ["Marijuana", "Hash"],
+        effects: "Relaxation, altered perception, increased appetite.",
+        warnings: "May impair coordination; avoid driving.",
+        routes: ["Smoking", "Vaporizing", "Oral"],
+        dosage: {
+          threshold: 1,
+          light: 2,
+          common: 5,
+          strong: 10,
+          heavy: 20,
+        },
+        duration: {
+          onset: { min: 2, max: 10, unit: "min" },
+          comeup: { min: 10, max: 30, unit: "min" },
+          peak: { min: 30, max: 120, unit: "min" },
+          offset: { min: 180, max: 300, unit: "min" },
+        },
+        dosageAffectsDuration: false,
+      },
+      {
+        id: "ketamine",
+        name: "Ketamine",
+        category: "Dissociatives",
+        color: CATEGORY_COLORS.Dissociatives,
+        commonNames: ["Special K"],
+        effects: "Detachment from environment, analgesia, hallucinations.",
+        warnings: "High dose can cause “K‑hole”; use with a sitter.",
+        routes: ["Inhalation", "Intramuscular", "Oral"],
+        dosage: {
+          threshold: 10,
+          light: 20,
+          common: 50,
+          strong: 100,
+          heavy: 200,
+        },
+        duration: {
+          onset: { min: 1, max: 5, unit: "min" },
+          comeup: { min: 5, max: 15, unit: "min" },
+          peak: { min: 15, max: 45, unit: "min" },
+          offset: { min: 60, max: 120, unit: "min" },
+        },
+        dosageAffectsDuration: true,
+      },
+      {
+        id: "dxm",
+        name: "DXM (Dextromethorphan)",
+        category: "Deliriants",
+        color: CATEGORY_COLORS.Deliriants,
+        commonNames: ["Cough syrup"],
+        effects: "Dissociation, delirium, visual distortions.",
+        warnings: "Highly likely to cause severe nausea and confusion; dangerous in high doses.",
+        routes: ["Oral"],
+        dosage: {
+          threshold: 50,
+          light: 100,
+          common: 200,
+          strong: 300,
+          heavy: 500,
+        },
+        duration: {
+          onset: { min: 30, max: 60, unit: "min" },
+          comeup: { min: 60, max: 90, unit: "min" },
+          peak: { min: 90, max: 180, unit: "min" },
+          offset: { min: 180, max: 360, unit: "min" },
+        },
+        dosageAffectsDuration: true,
+      },
+      {
+        id: "diphenhydramine",
+        name: "Diphenhydramine (Benadryl)",
+        category: "Deliriants",
+        color: CATEGORY_COLORS.Deliriants,
+        commonNames: ["Allergy med"],
+        effects: "Sedation, anticholinergic delirium.",
+        warnings: "Can cause severe confusion, hallucinations, dangerously high heart rate.",
+        routes: ["Oral"],
+        dosage: {
+          threshold: 25,
+          light: 50,
+          common: 100,
+          strong: 150,
+          heavy: 300,
+        },
+        duration: {
+          onset: { min: 30, max: 60, unit: "min" },
+          comeup: { min: 60, max: 90, unit: "min" },
+          peak: { min: 90, max: 180, unit: "min" },
+          offset: { min: 360, max: 600, unit: "min" },
+        },
+        dosageAffectsDuration: true,
+      },
+      {
+        id: "mescaline",
+        name: "Mescaline",
+        category: "Psychedelics",
+        color: CATEGORY_COLORS.Psychedelics,
+        commonNames: ["Peyote"],
+        effects: "Visual hallucinations, altered thinking, bodily sensations.",
+        warnings: "Long duration; avoid if you have heart conditions.",
+        routes: ["Oral"],
+        dosage: {
+          threshold: 50,
+          light: 100,
+          common: 200,
+          strong: 350,
+          heavy: 500,
+        },
+        duration: {
+          onset: { min: 45, max: 90, unit: "min" },
+          comeup: { min: 90, max: 180, unit: "min" },
+          peak: { min: 180, max: 300, unit: "min" },
+          offset: { min: 360, max: 600, unit: "min" },
+        },
+        dosageAffectsDuration: false,
+      },
+      {
+        id: "phenibut",
+        name: "Phenibut",
+        category: "Depressants",
+        color: CATEGORY_COLORS.Depressants,
+        commonNames: ["Nootropic"],
+        effects: "Anxiety reduction, mild euphoria, sedation.",
+        warnings: "High potential for dependence; avoid daily use.",
+        routes: ["Oral"],
+        dosage: {
+          threshold: 250,
+          light: 500,
+          common: 750,
+          strong: 1000,
+          heavy: 1500,
+        },
+        duration: {
+          onset: { min: 60, max: 120, unit: "min" },
+          comeup: { min: 120, max: 180, unit: "min" },
+          peak: { min: 180, max: 300, unit: "min" },
+          offset: { min: 300, max: 600, unit: "min" },
+        },
+        dosageAffectsDuration: true,
+      },
+    ];
+
+    // -------------------------------------------------------------------------
+    // 2. LocalStorage persistence with versioning & migration
+    // -------------------------------------------------------------------------
+    const STORAGE_KEY = "drugIntakeTracker_v2";
+    const STORAGE_VERSION = 2;
+
+    // Migration function: upgrade older data structures, validate, discard corrupt entries
+    function migrateStorage(raw) {
+      let data = [];
+      if (!raw) return { data, upgraded: false };
+
+      try {
+        data = JSON.parse(raw);
+      } catch (e) {
+        // Corrupt JSON => return empty
+        console.warn("Corrupt localStorage data, resetting.", e);
+        return { data: [], upgraded: true, corrupted: true };
+      }
+
+      if (!Array.isArray(data)) {
+        console.warn("Stored data is not an array, resetting.");
+        return { data: [], upgraded: true };
+      }
+
+      // If version already matches, no migration needed
+      if (data.version === STORAGE_VERSION) {
+        return { data, upgraded: false };
+      }
+
+      // ---- Version 1 -> 2 migration ----
+      // v1 entries may have: { substanceId, doseMg, timestamp }
+      // v2 entries: { substance, dosageTaken (mg), takenAt (ISO), notes, ... }
+      const migrated = data.map((entry) => {
+        let newEntry = {};
+        // Try to map old fields
+        if (entry.substanceId && entry.doseMg !== undefined && entry.timestamp) {
+          const sub = substanceDB.find((s) => s.id === entry.substanceId);
+          if (sub) {
+            newEntry = {
+              id: Date.now().toString() + Math.random().toString(36).slice(2), // generate id
+              substance: sub,
+              dosageTaken: Number(entry.doseMg),
+              takenAt: new Date(entry.timestamp).toISOString(),
+              notes: entry.notes || "",
+            };
+          } else {
+            // substance not found, keep original but mark for removal
+            return null;
+          }
+        } else {
+          // unknown format, discard
+          return null;
+        }
+        return newEntry;
+      }).filter(Boolean); // remove nulls
+
+      return { data: migrated, upgraded: true };
+    }
+
+    // Initialize entries from localStorage
+    function useEntries() {
+      const [entries, setEntries] = React.useState([]);
+
+      React.useEffect(() => {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        const { data, upgraded, corrupted } = migrateStorage(raw);
+        setEntries(data);
+        // Optionally show a migration modal if corrupted or upgraded
+        // We'll handle that via state in the component
+        window.__migrationInfo = { upgraded, corrupted };
+      }, []);
+
+      return entries;
+    }
+
+    // Save entries to localStorage
+    function useSaveEntries(entries) {
+      React.useEffect(() => {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(entries));
+      }, [entries]);
+    }
+
+    // -------------------------------------------------------------------------
+    // 3. Main App Component
+    // -------------------------------------------------------------------------
+    const App = () => {
+      const [entries, setEntries] = React.useState(useEntries);
+      useSaveEntries(entries);
+
+      // Migration state
+      const [showMigrationModal, setShowMigrationModal] = React.useState(false);
+      const [migrationInfo, setMigrationInfo] = React.useState({
+        upgraded: false,
+        corrupted: false,
+      });
+
+      React.useEffect(() => {
+        const info = window.__migrationInfo;
+        if (info) {
+          setMigrationInfo(info);
+          if (info.corrupted || info.upgraded) {
+            setShowMigrationModal(true);
+          }
+        }
+      }, []);
+
+      // Close modal actions
+      const handleUpgrade = () => {
+        // Migration already applied on init; just close modal
+        setShowMigrationModal(false);
+      };
+      const handleReset = () => {
+        setEntries([]);
+        localStorage.removeItem(STORAGE_KEY);
+        setShowMigrationModal(false);
+      };
+
+      // Ref for modal open/close
+      const modalRef = React.useRef(null);
+
+      // -----------------------------------------------------------------
+      // 4. Helpers: dosage level → multiplier for duration scaling
+      // -----------------------------------------------------------------
+      const DOSAGE_MULTIPLIERS = {
+        threshold: 0.7,
+        light: 0.9,
+        common: 1.0,
+        strong: 1.2,
+        heavy: 1.4,
+      };
+
+      // Given a dosage amount and the substance's dosage ranges, return a level
+      function getDosageLevel(amount, dosageDef) {
+        if (amount <= dosageDef.threshold) return "threshold";
+        if (amount <= dosageDef.light) return "light";
+        if (amount <= dosageDef.common) return "common";
+        if (amount <= dosageDef.strong) return "strong";
+        return "heavy";
+      }
+
+      // Compute displayed duration (minutes) for an entry, scaling if needed
+      function computeDuration(entry) {
+        const sub = entry.substance;
+        const dur = sub.duration;
+        if (!sub.dosageAffectsDuration) {
+          // Fixed duration: average min–max for each phase, sum total minutes
+          const avg = (d) => (d.min + d.max) / 2;
+          return {
+            onset: avg(dur.onset),
+            comeup: avg(dur.comeup),
+            peak: avg(dur.peak),
+            offset: avg(dur.offset),
+            total: avg(dur.onset) + avg(dur.comeup) + avg(dur.peak) + avg(dur.offset),
+          };
+        }
+        // Dosage‑affected: determine level and apply multiplier
+        const level = getDosageLevel(entry.dosageTaken, sub.dosage);
+        const multiplier = DOSAGE_MULTIPLIERS[level] || 1.0;
+        const avg = (d) => ((d.min + d.max) / 2) * multiplier;
+        return {
+          onset: avg(dur.onset),
+          comeup: avg(dur.comeup),
+          peak: avg(dur.peak),
+          offset: avg(dur.offset),
+          total: avg(dur.onset) + avg(dur.comeup) + avg(dur.peak) + avg(dur.offset),
+        };
+      }
+
+      // -----------------------------------------------------------------
+      // 5. Render functions (React elements)
+      // -----------------------------------------------------------------
+      const entriesList = React.useMemo(() => {
+        return entries
+          .map((entry, idx) => {
+            const dur = computeDuration(entry);
+            const sub = entry.substance;
+            const timeAgo = new Date().getTime() - new Date(entry.takenAt).getTime();
+            const daysAgo = Math.floor(timeAgo / (1000 * 60 * 60 * 24));
+            const hoursAgo = Math.floor((timeAgo / (1000 * 60 * 60)) % 24);
+            const minsAgo = Math.floor((timeAgo / (1000 * 60)) % 60);
+
+            return React.createElement(
+              "div",
+              {
+                key: entry.id,
+                className: "glass p-4 mb-3 rounded-xl transition-all hover:bg-gray-800/50",
+              },
+              React.createElement(
+                "div",
+                { className: "flex justify-between items-start" },
+                React.createElement(
+                  "span",
+                  {
+                    className: `text-lg font-medium text-[var(--primary-color)]`,
+                    style: { "--primary-color": `var(--tailwind-${sub.color}-500)` },
+                  },
+                  sub.name
+                ),
+                React.createElement(
+                  "small",
+                  { className: "text-muted" },
+                  `${daysAgo}d ${hoursAgo}h ${minsAgo}m ago`
+                )
+              ),
+              React.createElement(
+                "div",
+                { className: "mt-2 grid grid-cols-2 gap-2 text-sm" },
+                React.createElement(
+                  "div",
+                  null,
+                  React.createElement("i", { "data-lucide": "droplet", className: "w-4 h-4" }),
+                  ` ${dur.onset.toFixed(1)}min onset`
+                ),
+                React.createElement(
+                  "div",
+                  null,
+                  React.createElement("i", { "data-lucide": "sunrise", className: "w-4 h-4" }),
+                  ` ${dur.comeup.toFixed(1)}min comeup`
+                )
+              ),
+              React.createElement(
+                "div",
+                { className: "mt-1 grid grid-cols-2 gap-2 text-xs text-muted" },
+                React.createElement(
+                  "div",
+                  null,
+                  React.createElement("i", { "data-lucide": "chart-column", className: "w-3 h-3" }),
+                  ` ${dur.peak.toFixed(1)}min peak`
+                ),
+                React.createElement(
+                  "div",
+                  null,
+                  React.createElement("i", { "data-lucide": "sunset", className: "w-3 h-3" }),
+                  ` ${dur.offset.toFixed(1)}min offset`
+                )
+              ),
+              entry.notes ? (
+                React.createElement(
+                  "p",
+                  { className: "mt-1 text-xs text-gray-400", key: "notes" },
+                  entry.notes
+                )
+              ) : null,
+              React.createElement(
+                "button",
+                {
+                  className: "mt-2 text-red-400 hover:text-red-300 text-sm",
+                  onClick: () => {
+                    const newEntries = entries.filter((e) => e.id !== entry.id);
+                    setEntries(newEntries);
+                  },
+                },
+                "Remove"
+              )
+            );
+          })
+          .reverse(); // newest first
+      }, [entries]);
+
+      // -----------------------------------------------------------------
+      // 6. Add Entry modal
+      // -----------------------------------------------------------------
+      const [showAddModal, setShowAddModal] = React.useState(false);
+      const [newSubstanceId, setNewSubstanceId] = React.useState("");
+      const [newDosage, setNewDosage] = React.useState("");
+      const [newNotes, setNewNotes] = React.useState("");
+
+      const handleAdd = () => {
+        const sub = substanceDB.find((s) => s.id === newSubstanceId);
+        if (!sub) return;
+        const amount = Number(newDosage);
+        if (isNaN(amount) || amount <= 0) return;
+        const newEntry = {
+          id: Date.now().toString(),
+          substance: sub,
+          dosageTaken: amount,
+          takenAt: new Date().toISOString(),
+          notes: newNotes,
+        };
+        setEntries((prev) => [newEntry, ...prev]);
+        setShowAddModal(false);
+        // reset form
+        setNewSubstanceId("");
+        setNewDosage("");
+        setNewNotes("");
+      };
+
+      // -----------------------------------------------------------------
+      // 7. Render root
+      // -----------------------------------------------------------------
+      return React.createElement(
+        "div",
+        {
+          className: "min-h-screen p-4 md:p-8",
+        },
+        // Migration modal (if needed)
+        showMigrationModal && React.createElement(
+          "div",
+          {
+            ref: modalRef,
+            className: "fixed inset-0 bg-black/40 backdrop-blur-sm z-50 flex items-center justify-center",
+          },
+          React.createElement(
+            "div",
+            {
+              className: "glass p-6 max-w-md w-full rounded-xl text-left",
+            },
+            React.createElement(
+              "h2",
+              { className: "mb-4 text-xl font-bold" },
+              "Data Migration"
+            ),
+            migrationInfo.upgraded
+              ? React.createElement(
+                  "p",
+                  { className: "mb-4" },
+                  "We detected upgraded data from a previous version. Your entries have been migrated automatically."
+                )
+              : React.createElement(
+                  "p",
+                  { className: "mb-4" },
+                  "We found corrupted or incompatible data. Your entries have been reset."
+                ),
+            migrationInfo.corrupted
+              ? React.createElement(
+                  "p",
+                  { className: "mb-4 text-red-300" },
+                  "If you wish to restore from a backup, please replace the localStorage entry."
+                )
+              : null,
+            React.createElement(
+              "button",
+              {
+                onClick: handleUpgrade,
+                className: "mr-2 bg-indigo-600 hover:bg-indigo-500 text-white px-4 py-2 rounded",
+              },
+              "Close"
+            ),
+            React.createElement(
+              "button",
+              {
+                onClick: handleReset,
+                className: "ml-2 bg-red-600 hover:bg-red-500 text-white px-4 py-2 rounded",
+              },
+              "Reset Data"
+            )
+          )
+        ),
+
+        // Add Entry button + modal
+        React.createElement(
+          "div",
+          { className: "mb-4 flex items-center justify-between" },
+          React.createElement(
+            "h1",
+            { className: "text-2xl font-bold" },
+            "Drug Intake Timeline"
+          ),
+          React.createElement(
+            "button",
+            {
+              onClick: () => setShowAddModal(true),
+              className: "bg-indigo-600 hover:bg-indigo-500 text-white px-4 py-2 rounded",
+            },
+            React.createElement("i", { "data-lucide": "plus", className: "w-4 h-4 mr-2" }),
+            " Add Entry"
+          )
+        ),
+
+        // Add Entry Modal
+        showAddModal && React.createElement(
+          "div",
+          {
+            ref: modalRef,
+            className: "fixed inset-0 bg-black/40 backdrop-blur-sm z-50 flex items-center justify-center",
+          },
+          React.createElement(
+            "div",
+            {
+              className: "glass p-6 max-w-md w-full rounded-xl text-left",
+            },
+            React.createElement(
+              "h2",
+              { className: "mb-4 text-xl font-bold" },
+              "Log New Intake"
+            ),
+            React.createElement(
+              "label",
+              { className: "block mb-2 text-sm font-medium" },
+              "Substance"
+            ),
+            React.createElement(
+              "select",
+              {
+                value: newSubstanceId,
+                onChange: (e) => setNewSubstanceId(e.target.value),
+                className: "mt-1 block w-full rounded-md border-gray-600 shadow-sm py-2 px-3 text-white bg-gray-800",
+              },
+              React.createElement(
+                "option",
+                { value: "", disabled: true },
+                "Select a substance"
+              ),
+              substanceDB.map((s) =>
+                React.createElement(
+                  "option",
+                  {
+                    key: s.id,
+                    value: s.id,
+                  },
+                  `${s.name} (${s.category})`
+                )
+              )
+            ),
+            React.createElement(
+              "label",
+              { className: "block mb-2 text-sm font-medium" },
+              "Dosage (mg)"
+            ),
+            React.createElement(
+              "input",
+              {
+                value: newDosage,
+                onChange: (e) => setNewDosage(e.target.value),
+                type: "number",
+                className: "mt-1 block w-full rounded-md border-gray-600 shadow-sm py-2 px-3 text-white bg-gray-800",
+                placeholder: "e.g. 100",
+              }
+            ),
+            React.createElement(
+              "label",
+              { className: "block mb-2 text-sm font-medium" },
+              "Notes (optional)"
+            ),
+            React.createElement(
+              "textarea",
+              {
+                value: newNotes,
+                onChange: (e) => setNewNotes(e.target.value),
+                rows: 2,
+                className: "mt-1 block w-full rounded-md border-gray-600 shadow-sm py-2 px-3 text-white bg-gray-800 resize-none",
+                placeholder: "e.g. Felt great, music was vivid",
+              }
+            ),
+            React.createElement(
+              "div",
+              { className: "mt-4 flex justify-end gap-2" },
+              React.createElement(
+                "button",
+                {
+                  onClick: () => setShowAddModal(false),
+                  className: "flex-1 bg-gray-600 hover:bg-gray-500 text-white px-4 py-2 rounded",
+                },
+                "Cancel"
+              ),
+              React.createElement(
+                "button",
+                {
+                  onClick: handleAdd,
+                  className: "bg-green-600 hover:bg-green-500 text-white px-4 py-2 rounded",
+                },
+                "Log Intake"
+              )
+            )
+          )
+        ),
+
+        // Timeline entries
+        React.createElement(
+          "section",
+          { className: "mt-6 overflow-x-auto" },
+          React.createElement(
+            "div",
+            { className: "grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3" },
+            entriesList
+          )
+        )
+      );
+    };
+
+    // -------------------------------------------------------------------------
+    // 8. Render
+    // -------------------------------------------------------------------------
+    // Initialize Lucide icons after DOM is ready
+    ReactDOM.ready(() => {
+      lucide.createIcons();
+    });
+
+    ReactDOM.createRoot(document.getElementById("root")).render(React.createElement(App));
+  </script>
+</body>
+</html>
