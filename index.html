@@ -1,6 +1,6 @@
 <!DOCTYPE html>
-<!-- Version: 1.0.1 -->
-<html lang="en">
+<!-- Version: 1.2.1 -->
+<html lang="en-GB" data-theme="dark">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -13,33 +13,71 @@
   <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
   <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
 
-  <!-- Babel for JSX transformation -->
-  <script src="https://cdn.jsdelivr.net/npm/@babel/react@7/browser.js"></script>
+  <!-- Babel standalone for JSX transformation -->
+  <script src="https://unpkg.com/@babel/standalone@7/babel.min.js"></script>
 
   <!-- Lucide Icons -->
   <script src="https://unpkg.com/lucide@latest"></script>
 
+  <!-- MUST be type="text/tailwindcss": the CDN JIT only processes @apply there.
+       In a plain <style> @apply is invalid CSS and .glass gets no styles. -->
+  <style type="text/tailwindcss">
+    @layer components {
+      .glass {
+        @apply backdrop-blur-xl bg-slate-900/60 border border-white/10 shadow-2xl shadow-black/40;
+      }
+      .bg-dark {
+        @apply bg-slate-950;
+      }
+      .text-muted {
+        @apply text-slate-400;
+      }
+      .field {
+        @apply mt-1 block w-full rounded-xl border border-slate-700 bg-slate-800/80 px-3 py-2 text-white placeholder-slate-500 shadow-inner outline-none transition focus:border-indigo-400 focus:ring-2 focus:ring-indigo-500/40;
+      }
+      .field-label {
+        @apply block text-sm font-medium text-slate-300;
+      }
+      .btn-primary {
+        @apply rounded-xl bg-indigo-600 px-4 py-2 font-medium text-white shadow-lg shadow-indigo-600/30 transition hover:bg-indigo-500 active:scale-[0.98];
+      }
+      .btn-ghost {
+        @apply rounded-xl bg-slate-700/80 px-4 py-2 text-slate-200 transition hover:bg-slate-600 active:scale-[0.98];
+      }
+      .card {
+        @apply glass rounded-2xl p-4 transition duration-200 hover:-translate-y-0.5 hover:border-white/20;
+      }
+    }
+  </style>
+
   <style>
-    /* Custom glassmorphism utilities */
-    .glass {
-      @apply backdrop-blur-xl bg-gray-900/60 border border-white/10;
+    /* Plain CSS only (no @apply) */
+    html { color-scheme: dark; }
+    body {
+      font-family: ui-sans-system, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      background:
+        radial-gradient(1100px 600px at 15% -10%, rgba(99, 102, 241, 0.22), transparent 60%),
+        radial-gradient(900px 500px at 90% 0%, rgba(20, 184, 166, 0.14), transparent 55%),
+        radial-gradient(800px 600px at 50% 115%, rgba(236, 72, 153, 0.10), transparent 60%),
+        #020617;
+      background-attachment: fixed;
     }
-    .bg-dark {
-      @apply bg-gray-900;
-    }
-    .text-muted {
-      @apply text-gray-300;
-    }
-    /* Scrollbar styling */
-    ::-webkit-scrollbar {
-      width: 8px;
-    }
-    ::-webkit-scrollbar-thumb {
-      @apply bg-gray-700 rounded;
+    ::selection { background: rgba(129, 140, 248, 0.45); }
+    ::-webkit-scrollbar { width: 8px; height: 8px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background-color: rgb(55 65 81); border-radius: 0.25rem; }
+    ::-webkit-scrollbar-thumb:hover { background-color: rgb(71 85 105); }
+    @keyframes rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+    .rise { animation: rise 0.45s cubic-bezier(0.22, 1, 0.36, 1) both; }
+    .rise-1 { animation-delay: 0.05s; }
+    .rise-2 { animation-delay: 0.12s; }
+    .rise-3 { animation-delay: 0.19s; }
+    @media (prefers-reduced-motion: reduce) {
+      .rise, .rise-1, .rise-2, .rise-3 { animation: none; }
     }
   </style>
 </head>
-<body class="min-h-screen bg-gray-950 text-white">
+<body class="min-h-screen text-slate-100 antialiased">
   <div id="root"></div>
 
   <script type="text/babel">
@@ -373,10 +411,9 @@
         return { data: [], upgraded: true };
       }
 
-      // If version already matches, no migration needed
-      if (data.version === STORAGE_VERSION) {
-        return { data, upgraded: false };
-      }
+      // Stored value is a plain array of v2 entries (no wrapper object),
+      // so it is already current format - keep it as-is.
+      return { data, upgraded: false };
 
       // ---- Version 1 -> 2 migration ----
       // v1 entries may have: { substanceId, doseMg, timestamp }
@@ -435,8 +472,12 @@
     // 3. Main App Component
     // -------------------------------------------------------------------------
     const App = () => {
-      const [entries, setEntries] = React.useState([]);
+      const [entries, setEntries] = React.useState(() => {
+        try { return migrateStorage(localStorage.getItem(STORAGE_KEY)).data; }
+        catch (e) { return []; }
+      });
       useSaveEntries(entries);
+
 
       // Migration state
       const [showMigrationModal, setShowMigrationModal] = React.useState(false);
@@ -468,6 +509,13 @@
 
       // Ref for modal open/close
       const modalRef = React.useRef(null);
+      const iconsRef = React.useRef(null);
+
+      // Lucide replaces <i data-lucide> with <svg>; re-run after each render
+      // so icons inside dynamically added entries/modals actually appear.
+      React.useEffect(() => {
+        if (window.lucide) lucide.createIcons({ root: iconsRef.current || undefined });
+      });
 
       // -----------------------------------------------------------------
       // 4. Helpers: dosage level → multiplier for duration scaling
@@ -517,6 +565,51 @@
         };
       }
 
+      // Curve for the screenshot-style intensity graph (SVG path points).
+      // x = minutes since intake, y = intensity 0..1 (onset -> comeup -> peak -> offset).
+      function curvePoints(entry, dur) {
+        const steps = 24;
+        const pts = [];
+        for (let i = 0; i <= steps; i++) {
+          const t = (dur.total * i) / steps;
+          let y = 0;
+          if (t < dur.onset) y = 0;
+          else if (t < dur.onset + dur.comeup) y = (t - dur.onset) / Math.max(dur.comeup, 0.01);
+          else if (t < dur.onset + dur.comeup + dur.peak) y = 1;
+          else if (t <= dur.total) y = 1 - (t - dur.onset - dur.comeup - dur.peak) / Math.max(dur.offset, 0.01);
+          pts.push([t, Math.max(0, Math.min(1, y))]);
+        }
+        return pts;
+      }
+
+      function toLocalInput(d) {
+        const p = (n) => String(n).padStart(2, "0");
+        return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
+      }
+
+      // Display format for the Taken-at picker: DD/MM/YYYY HH:MM (24h).
+      // <input type="datetime-local"> follows the browser locale (e.g. en-US
+      // gives MM/DD/YYYY, Sunday-first, 12h) and cannot be forced from the
+      // page, so the picker below is custom: Monday-first calendar + selects.
+      function formatTakenAt(isoLocal) {
+        const d = new Date(isoLocal);
+        if (isNaN(d.getTime())) return isoLocal || "";
+        const p = (n) => String(n).padStart(2, "0");
+        return `${p(d.getDate())}/${p(d.getMonth() + 1)}/${d.getFullYear()} ${p(d.getHours())}:${p(d.getMinutes())}`;
+      }
+
+      // Monday-first month grid for the picker. weekday: 0=Mon..6=Sun.
+      function monthCells(year, month) {
+        const first = new Date(year, month, 1);
+        const lead = (first.getDay() + 6) % 7; // blanks before the 1st (Mon-first)
+        const daysInMonth = new Date(year, month + 1, 0).getDate();
+        const cells = [];
+        for (let i = 0; i < lead; i++) cells.push(null);
+        for (let day = 1; day <= daysInMonth; day++) cells.push(day);
+        while (cells.length % 7 !== 0) cells.push(null);
+        return cells;
+      }
+
       // -----------------------------------------------------------------
       // 5. Render functions (React elements)
       // -----------------------------------------------------------------
@@ -534,7 +627,7 @@
               "div",
               {
                 key: entry.id,
-                className: "glass p-4 mb-3 rounded-xl transition-all hover:bg-gray-800/50",
+                className: "card mb-3 rise",
               },
               React.createElement(
                 "div",
@@ -588,14 +681,14 @@
               entry.notes ? (
                 React.createElement(
                   "p",
-                  { className: "mt-1 text-xs text-gray-400", key: "notes" },
+                  { className: "mt-2 text-xs italic text-slate-400", key: "notes" },
                   entry.notes
                 )
               ) : null,
               React.createElement(
                 "button",
                 {
-                  className: "mt-2 text-red-400 hover:text-red-300 text-sm",
+                  className: "mt-3 inline-flex items-center gap-1 text-sm font-medium text-red-400 transition hover:text-red-300",
                   onClick: () => {
                     const newEntries = entries.filter((e) => e.id !== entry.id);
                     setEntries(newEntries);
@@ -614,6 +707,30 @@
       const [showAddModal, setShowAddModal] = React.useState(false);
       const [newSubstanceId, setNewSubstanceId] = React.useState("");
       const [newDosage, setNewDosage] = React.useState("");
+      // Default to now; stored as YYYY-MM-DDTHH:MM (local), displayed as
+      // DD/MM/YYYY HH:MM (24h) in the custom Monday-first picker below.
+      const [newTakenAt, setNewTakenAt] = React.useState(() => toLocalInput(new Date()));
+      const [showPicker, setShowPicker] = React.useState(false);
+      const [pickerMonth, setPickerMonth] = React.useState(() => {
+        const n = new Date();
+        return { y: n.getFullYear(), m: n.getMonth() };
+      });
+      const openPicker = () => {
+        const d = new Date(newTakenAt || Date.now());
+        setPickerMonth({ y: d.getFullYear(), m: d.getMonth() });
+        setShowPicker((v) => !v);
+      };
+      const pickDay = (day) => {
+        const cur = new Date(newTakenAt || Date.now());
+        const next = new Date(pickerMonth.y, pickerMonth.m, day, cur.getHours(), cur.getMinutes());
+        setNewTakenAt(toLocalInput(next));
+      };
+      const pickTime = (kind, value) => {
+        const cur = new Date(newTakenAt || Date.now());
+        if (kind === "h") cur.setHours(Number(value));
+        else cur.setMinutes(Number(value));
+        setNewTakenAt(toLocalInput(cur));
+      };
       const [newNotes, setNewNotes] = React.useState("");
 
       const handleAdd = () => {
@@ -621,11 +738,12 @@
         if (!sub) return;
         const amount = Number(newDosage);
         if (isNaN(amount) || amount <= 0) return;
+        const takenISO = newTakenAt || new Date().toISOString();
         const newEntry = {
           id: Date.now().toString(),
           substance: sub,
           dosageTaken: amount,
-          takenAt: new Date().toISOString(),
+          takenAt: takenISO,
           notes: newNotes,
         };
         setEntries((prev) => [newEntry, ...prev]);
@@ -642,19 +760,20 @@
       return React.createElement(
         "div",
         {
-          className: "min-h-screen p-4 md:p-8",
+          className: "mx-auto w-full max-w-6xl min-h-screen px-4 py-6 md:px-8 md:py-10",
+          ref: iconsRef,
         },
         // Migration modal (if needed)
         showMigrationModal && React.createElement(
           "div",
           {
             ref: modalRef,
-            className: "fixed inset-0 bg-black/40 backdrop-blur-sm z-50 flex items-center justify-center",
+            className: "fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4",
           },
           React.createElement(
             "div",
             {
-              className: "glass p-6 max-w-md w-full rounded-xl text-left",
+              className: "glass p-6 max-w-md w-full rounded-2xl text-left rise",
             },
             React.createElement(
               "h2",
@@ -701,19 +820,32 @@
         // Add Entry button + modal
         React.createElement(
           "div",
-          { className: "mb-4 flex items-center justify-between" },
+          { className: "mb-6 flex flex-wrap items-end justify-between gap-3 rise" },
           React.createElement(
-            "h1",
-            { className: "text-2xl font-bold" },
-            "Drug Intake Timeline"
+            "div",
+            null,
+            React.createElement(
+              "h1",
+              { className: "text-3xl md:text-4xl font-extrabold tracking-tight bg-gradient-to-r from-indigo-300 via-fuchsia-300 to-teal-300 bg-clip-text text-transparent" },
+              "Drug Intake Timeline"
+            ),
+            React.createElement(
+              "p",
+              { className: "mt-1 text-sm text-slate-400" },
+              "See when each dose starts, peaks and fades."
+            )
           ),
           React.createElement(
             "button",
             {
-              onClick: () => setShowAddModal(true),
-              className: "bg-indigo-600 hover:bg-indigo-500 text-white px-4 py-2 rounded",
+              onClick: () => {
+                setNewTakenAt(toLocalInput(new Date()));
+                setShowPicker(false);
+                setShowAddModal(true);
+              },
+              className: "btn-primary flex items-center gap-1.5",
             },
-            React.createElement("i", { "data-lucide": "plus", className: "w-4 h-4 mr-2" }),
+            React.createElement("i", { "data-lucide": "plus", className: "w-4 h-4" }),
             " Add Entry"
           )
         ),
@@ -723,12 +855,12 @@
           "div",
           {
             ref: modalRef,
-            className: "fixed inset-0 bg-black/40 backdrop-blur-sm z-50 flex items-center justify-center",
+            className: "fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4",
           },
           React.createElement(
             "div",
             {
-              className: "glass p-6 max-w-md w-full rounded-xl text-left",
+              className: "glass p-6 max-w-md w-full rounded-2xl text-left rise",
             },
             React.createElement(
               "h2",
@@ -737,15 +869,21 @@
             ),
             React.createElement(
               "label",
-              { className: "block mb-2 text-sm font-medium" },
+              { className: "field-label" },
               "Substance"
             ),
             React.createElement(
               "select",
               {
                 value: newSubstanceId,
-                onChange: (e) => setNewSubstanceId(e.target.value),
-                className: "mt-1 block w-full rounded-md border-gray-600 shadow-sm py-2 px-3 text-white bg-gray-800",
+                onChange: (e) => {
+                  const id = e.target.value;
+                  setNewSubstanceId(id);
+                  const picked = substanceDB.find((s) => s.id === id);
+                  // Preload the substance's "common" dosage; user can still edit it.
+                  setNewDosage(picked ? String(picked.dosage.common) : "");
+                },
+                className: "field",
               },
               React.createElement(
                 "option",
@@ -765,7 +903,7 @@
             ),
             React.createElement(
               "label",
-              { className: "block mb-2 text-sm font-medium" },
+              { className: "field-label" },
               "Dosage (mg)"
             ),
             React.createElement(
@@ -774,13 +912,151 @@
                 value: newDosage,
                 onChange: (e) => setNewDosage(e.target.value),
                 type: "number",
-                className: "mt-1 block w-full rounded-md border-gray-600 shadow-sm py-2 px-3 text-white bg-gray-800",
+                className: "field",
                 placeholder: "e.g. 100",
               }
             ),
             React.createElement(
               "label",
-              { className: "block mb-2 text-sm font-medium" },
+              { className: "field-label" },
+              "Taken at"
+            ),
+            React.createElement(
+              "button",
+              {
+                type: "button",
+                onClick: openPicker,
+                className: "field mt-1 flex w-full items-center justify-between text-left",
+              },
+              React.createElement("span", null, formatTakenAt(newTakenAt)),
+              React.createElement("i", { "data-lucide": "calendar", className: "w-4 h-4 text-gray-300" })
+            ),
+            showPicker &&
+              React.createElement(
+                "div",
+                { className: "mt-2 rounded-xl border border-slate-700 bg-slate-800/90 p-3 shadow-inner" },
+                React.createElement(
+                  "div",
+                  { className: "mb-2 flex items-center justify-between" },
+                  React.createElement(
+                    "button",
+                    {
+                      type: "button",
+                      "aria-label": "Previous month",
+                      onClick: () =>
+                        setPickerMonth((pm) =>
+                          pm.m === 0 ? { y: pm.y - 1, m: 11 } : { y: pm.y, m: pm.m - 1 }
+                        ),
+                      className: "px-2.5 py-1 rounded-lg bg-slate-700 hover:bg-slate-600 text-white transition active:scale-95",
+                    },
+                    "<"
+                  ),
+                  React.createElement(
+                    "span",
+                    { className: "text-sm font-medium" },
+                    new Date(pickerMonth.y, pickerMonth.m).toLocaleDateString("en-GB", {
+                      month: "long",
+                      year: "numeric",
+                    })
+                  ),
+                  React.createElement(
+                    "button",
+                    {
+                      type: "button",
+                      "aria-label": "Next month",
+                      onClick: () =>
+                        setPickerMonth((pm) =>
+                          pm.m === 11 ? { y: pm.y + 1, m: 0 } : { y: pm.y, m: pm.m + 1 }
+                        ),
+                      className: "px-2.5 py-1 rounded-lg bg-slate-700 hover:bg-slate-600 text-white transition active:scale-95",
+                    },
+                    ">"
+                  )
+                ),
+                React.createElement(
+                  "div",
+                  { className: "grid grid-cols-7 gap-1 text-center text-xs text-gray-400 mb-1" },
+                  ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"].map((d) =>
+                    React.createElement("div", { key: d }, d)
+                  )
+                ),
+                React.createElement(
+                  "div",
+                  { className: "grid grid-cols-7 gap-1 text-center text-sm" },
+                  monthCells(pickerMonth.y, pickerMonth.m).map((day, idx) => {
+                    if (!day) return React.createElement("div", { key: "b" + idx });
+                    const sel = new Date(newTakenAt);
+                    const isSel =
+                      !isNaN(sel.getTime()) &&
+                      sel.getFullYear() === pickerMonth.y &&
+                      sel.getMonth() === pickerMonth.m &&
+                      sel.getDate() === day;
+                    return React.createElement(
+                      "button",
+                      {
+                        key: "d" + day,
+                        type: "button",
+                        onClick: () => pickDay(day),
+                        className:
+                          "py-1.5 rounded-lg transition active:scale-95 " +
+                          (isSel
+                            ? "bg-indigo-600 text-white font-bold shadow-lg shadow-indigo-600/40"
+                             : "bg-slate-700/70 hover:bg-slate-600 text-slate-100"),
+                      },
+                      String(day)
+                    );
+                  })
+                ),
+                React.createElement(
+                  "div",
+                  { className: "mt-3 flex items-center gap-2" },
+                  React.createElement(
+                    "select",
+                    {
+                      "aria-label": "Hour",
+                      value: String(new Date(newTakenAt || Date.now()).getHours()).padStart(2, "0"),
+                      onChange: (e) => pickTime("h", e.target.value),
+                      className: "rounded-lg border border-slate-600 bg-slate-700 text-white py-1 px-2 outline-none focus:border-indigo-400",
+                    },
+                    Array.from({ length: 24 }, (_, h) =>
+                      React.createElement(
+                        "option",
+                        { key: "hh" + h, value: String(h).padStart(2, "0") },
+                        String(h).padStart(2, "0")
+                      )
+                    )
+                  ),
+                  React.createElement("span", null, ":"),
+                  React.createElement(
+                    "select",
+                    {
+                      "aria-label": "Minute",
+                      value: String(new Date(newTakenAt || Date.now()).getMinutes()).padStart(2, "0"),
+                      onChange: (e) => pickTime("mi", e.target.value),
+                      className: "rounded-lg border border-slate-600 bg-slate-700 text-white py-1 px-2 outline-none focus:border-indigo-400",
+                    },
+                    Array.from({ length: 60 }, (_, mi) =>
+                      React.createElement(
+                        "option",
+                        { key: "mm" + mi, value: String(mi).padStart(2, "0") },
+                        String(mi).padStart(2, "0")
+                      )
+                    )
+                  ),
+                  React.createElement(
+                    "button",
+                    {
+                      type: "button",
+                      onClick: () => setShowPicker(false),
+                      className: "ml-auto btn-primary px-3 py-1 text-sm",
+                    },
+                    "Done"
+                  )
+                )
+              ),
+            React.createElement(
+              "label",
+              { className: "field-label" },
               "Notes (optional)"
             ),
             React.createElement(
@@ -789,7 +1065,7 @@
                 value: newNotes,
                 onChange: (e) => setNewNotes(e.target.value),
                 rows: 2,
-                className: "mt-1 block w-full rounded-md border-gray-600 shadow-sm py-2 px-3 text-white bg-gray-800 resize-none",
+                className: "field resize-none",
                 placeholder: "e.g. Felt great, music was vivid",
               }
             ),
@@ -800,7 +1076,7 @@
                 "button",
                 {
                   onClick: () => setShowAddModal(false),
-                  className: "flex-1 bg-gray-600 hover:bg-gray-500 text-white px-4 py-2 rounded",
+                  className: "flex-1 btn-ghost",
                 },
                 "Cancel"
               ),
@@ -808,7 +1084,7 @@
                 "button",
                 {
                   onClick: handleAdd,
-                  className: "bg-green-600 hover:bg-green-500 text-white px-4 py-2 rounded",
+                  className: "btn-primary bg-emerald-600 shadow-emerald-600/30 hover:bg-emerald-500",
                 },
                 "Log Intake"
               )
@@ -816,15 +1092,89 @@
           )
         ),
 
-        // Timeline entries
+        // Intensity timeline (like the screenshot): one filled curve per entry,
+        // intake time -> end time, on a shared clock axis with a "now" line.
         React.createElement(
           "section",
-          { className: "mt-6 overflow-x-auto" },
-          React.createElement(
-            "div",
-            { className: "grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3" },
-            entriesList
-          )
+          { className: "mt-6 rise rise-1" },
+          entries.length === 0
+            ? React.createElement(
+                "p",
+                { className: "glass rounded-2xl p-6 text-center text-sm text-slate-400" },
+                "No intakes yet. Use Add Entry - pick when it was taken and the curve appears here."
+              )
+            : (() => {
+                const W = 720, H = 240, PAD_L = 8, PAD_R = 8, PAD_T = 16, PAD_B = 26;
+                const sorted = [...entries].sort(
+                  (a, b) => new Date(a.takenAt).getTime() - new Date(b.takenAt).getTime()
+                );
+                const windows = sorted.map((e) => {
+                  const d = computeDuration(e);
+                  const t0 = new Date(e.takenAt).getTime();
+                  return { e, d, t0, t1: t0 + d.total * 60000 };
+                });
+                const nowMs = Date.now();
+                let minT = Math.min(...windows.map((w) => w.t0), nowMs);
+                let maxT = Math.max(...windows.map((w) => w.t1), nowMs);
+                const oneHour = 3600000;
+                minT = Math.floor(minT / oneHour) * oneHour;
+                maxT = Math.ceil(maxT / oneHour) * oneHour;
+                if (maxT - minT < 2 * oneHour) maxT = minT + 2 * oneHour;
+                const x = (t) => PAD_L + ((t - minT) / (maxT - minT)) * (W - PAD_L - PAD_R);
+                const y = (v) => PAD_T + (1 - v) * (H - PAD_T - PAD_B);
+                const plotH = H - PAD_T - PAD_B;
+                const hourFmt = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", hour12: false });
+                const hourTicks = [];
+                for (let t = minT; t <= maxT; t += oneHour) hourTicks.push(t);
+                const curves = windows.map((w) => {
+                  const col = {
+                    indigo: "#818cf8", yellow: "#facc15", blue: "#60a5fa", pink: "#f472b6",
+                    green: "#4ade80", red: "#f87171", violet: "#a78bfa", orange: "#fb923c", teal: "#2dd4bf",
+                  }[w.e.substance.color] || "#4ade80";
+                  const pts = curvePoints(w.e, w.d);
+                  const line = pts.map(([m, v]) => `${x(w.t0 + m * 60000).toFixed(1)},${y(v).toFixed(1)}`).join(" ");
+                  const area = `${line} ${x(w.t1).toFixed(1)},${y(0).toFixed(1)} ${x(w.t0).toFixed(1)},${y(0).toFixed(1)}`;
+                  const peakAt = w.t0 + (w.d.onset + w.d.comeup) * 60000;
+                  const peakEnd = w.t0 + (w.d.onset + w.d.comeup + w.d.peak) * 60000;
+                  return React.createElement(
+                    React.Fragment,
+                    { key: w.e.id },
+                    React.createElement("polygon", { points: area, fill: col, fillOpacity: 0.35, stroke: "none" }),
+                    React.createElement("polyline", { points: line, fill: "none", stroke: col, strokeWidth: 3, strokeLinejoin: "round", strokeLinecap: "round" }),
+                    React.createElement("circle", { cx: x(w.t0), cy: y(0), r: 5, fill: col }),
+                    React.createElement("circle", { cx: x(peakAt), cy: y(1), r: 5, fill: col }),
+                    React.createElement("circle", { cx: x(peakEnd), cy: y(1), r: 5, fill: col }),
+                    React.createElement("circle", { cx: x(w.t1), cy: y(0), r: 4, fill: col })
+                  );
+                });
+                return React.createElement(
+                  "div",
+                  { className: "glass rounded-2xl p-3 md:p-4" },
+                  React.createElement(
+                    "svg",
+                    { viewBox: `0 0 ${W} ${H}`, className: "w-full h-auto block", role: "img", "aria-label": "Intensity over time" },
+                    React.createElement("rect", { x: 0, y: 0, width: W, height: H, fill: "#111827" }),
+                    curves,
+                    React.createElement("line", { x1: x(nowMs), y1: PAD_T - 6, x2: x(nowMs), y2: PAD_T + plotH, stroke: "#ffffff", strokeWidth: 3 }),
+                    React.createElement("line", { x1: PAD_L, y1: PAD_T + plotH, x2: W - PAD_R, y2: PAD_T + plotH, stroke: "#4b5563", strokeWidth: 1 }),
+                    hourTicks.map((t) => React.createElement("text", { key: "h" + t, x: x(t), y: H - 6, fill: "#d1d5db", fontSize: 13, textAnchor: "middle" }, hourFmt.format(new Date(t)))),
+                    React.createElement("text", { x: x(nowMs), y: PAD_T - 8, fill: "#ffffff", fontSize: 11, textAnchor: "middle", fontWeight: "bold" }, "now")
+                  ),
+                  React.createElement(
+                    "div",
+                    { className: "mt-3 flex flex-wrap gap-x-4 gap-y-1.5 text-xs text-slate-300" },
+                    windows.map((w) => {
+                      const f = (d) => hourFmt.format(d) + ":" + String(d.getMinutes()).padStart(2, "0");
+                      return React.createElement("span", { key: "leg" + w.e.id }, `${w.e.substance.name} - ${w.e.dosageTaken} mg - ${f(new Date(w.e.takenAt))} to ${f(new Date(w.t1))}`);
+                    })
+                  )
+                );
+              })()
+        ),
+        React.createElement(
+          "div",
+          { className: "mt-6 grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3 rise rise-2" },
+          entriesList
         )
       );
     };
@@ -833,9 +1183,12 @@
     // 8. Render
     // -------------------------------------------------------------------------
     // Initialize Lucide icons after DOM is ready
-    ReactDOM.ready(() => {
+    // NOTE: React 18 has no ReactDOM.ready(); listen for DOMContentLoaded.
+    if (document.readyState === "loading") {
+      document.addEventListener("DOMContentLoaded", () => lucide.createIcons());
+    } else {
       lucide.createIcons();
-    });
+    }
 
     ReactDOM.createRoot(document.getElementById("root")).render(React.createElement(App));
   </script>
